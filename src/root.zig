@@ -1,13 +1,5 @@
-//! By convention, root.zig is the root source file when making a package.
 const std = @import("std");
 const Io = std.Io;
-
-/// This is a documentation comment to explain the `printAnotherMessage` function below.
-///
-/// Accepting an `Io.Writer` instance is a handy way to write reusable code.
-pub fn printAnotherMessage(writer: *Io.Writer) Io.Writer.Error!void {
-    try writer.print("Run `zig build test` to run the tests.\n", .{});
-}
 
 pub const FastaError = error{
     ParsingProblem,
@@ -490,6 +482,30 @@ pub fn parseProtein(io: Io, allocator: std.mem.Allocator, queue: *Io.Queue(Prote
     try queue.putOne(io, p);
 }
 
+/// Creates Protein structs from fasta formatted sequence files. Should function
+/// like parseProtein, but uses SIMD rather than byte-by-byte parsing.
+///
+/// This function parses fasta files, creates Protein structs, and places them
+/// into a queue.
+///
+/// # Parameters
+/// - `io`: Io instance for async
+/// - `queue`: - Io.Queue(Protein)
+/// - `file`: - Io.File with fasta formatted DNA sequences
+///
+/// # Example
+/// ```zig
+/// var queue: std.Io.Queue(fasta.Protein) = .init(&.{});
+/// var producer_task = try init.io.concurrent(fasta.parseProteinSIMD, .{ init.io, init.gpa, &queue, file });
+/// defer producer_task.cancel(init.io) catch {};
+/// while (true) {
+///     var myProtein = queue.getOne(init.io) catch |err| switch (err) {
+///     error.Closed => break,
+///     error.Canceled => return,
+///     };
+///     defer myProtein.deinit(init.gpa);
+///}
+///```
 pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io.Queue(Protein), file: Io.File) !void {
     defer queue.close(io);
     const state = enum { inHeader, inSequence };
@@ -693,7 +709,34 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
 }
 
 
-
+/// Creates one DNA struct from a fasta formatted sequence file.
+///
+/// This function opens a fast formatted DNA sequence file, and returns a single DNA struct.
+/// If more than one sequence is present, other sequences are ignored.
+///
+/// # Parameters
+/// - `io`: Io instance for async
+/// - `allocator`: the allocator used in DNA.init
+/// - `filepath`: path to the fasta file
+///
+/// # Example
+/// ```zig
+/// pub fn main(init: std.process.Init) !void {
+///     io = init.io;
+///     allocator = init.gpa;
+///
+///     const args = try init.minimal.args.toSlice(init.arena.allocator());
+///     if (args.len != 2) {
+///        std.debug.print("Usage: {s} <filename.fa>\n", .{args[0]});
+///        return;
+///    }
+///
+///    const filepath = args[1];
+///    var dna = try fasta.parseSingleDNA(io, allocator, filepath);
+///    try dna.addTranslation(allocator);
+///    
+///}
+///```
 pub fn parseSingleDNA(io: Io, allocator: std.mem.Allocator, filepath: []const u8) !DNA {
     // open file
     const file = try std.Io.Dir.cwd().openFile(io, filepath, .{});
