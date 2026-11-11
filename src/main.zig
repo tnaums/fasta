@@ -83,15 +83,21 @@ pub fn main(init: std.process.Init) !void {
                 try stdout.writeStreamingAll(init.io, fs);
 
                 try myDNA.addTranslation(init.gpa);
-                myDNA.printOrfs(init.gpa, 50);
+                try myDNA.printOrfs(init.gpa, init.io, stdout, 100);
                 try myDNA.mapDNA(init.gpa, init.io, stdout, fasta.readingframe.first);
 
                 try stdout.writeStreamingAll(init.io, "------------------------------------------------------------\n");
-                if (validateDNA(myDNA)) {
+                const t_start2 = std.Io.Timestamp.now(init.io, .awake);
+                const isValid: bool = validateDNA(myDNA);
+                const elapsed2 = t_start2.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMicroseconds();
+                std.debug.print("Validation took {d} μS\n", .{elapsed2});
+                                                    
+                if (isValid) {
                     std.debug.print("DNA sequence validated.\n", .{});
                 } else {
                     std.debug.print("DNA sequence is invalid.\n", .{});
                 }
+                
             }
             const elapsed = t_start.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMilliseconds();
             const elapsedPrint = try std.fmt.allocPrint(init.gpa, "elapsed time: {d} mS\n", .{elapsed});
@@ -142,6 +148,21 @@ fn validateDNA(dna: fasta.DNA) bool {
         if (total != 32) return false;
     }
     // process remaining bytes
+    while (i < dna.sequence.len) : (i += 1) {
+        const a = dna.sequence[i] == 'A';
+        const c = dna.sequence[i] == 'C';
+        const g = dna.sequence[i] == 'G';
+        const t = dna.sequence[i] == 'T';
+        if (!(a or c or g or t)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// This is a work in progress...
+fn validateDNA2(dna: fasta.DNA) bool {
+    var i: usize = 0;    
     while (i < dna.sequence.len) : (i += 1) {
         const a = dna.sequence[i] == 'A';
         const c = dna.sequence[i] == 'C';

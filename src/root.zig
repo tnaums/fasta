@@ -107,6 +107,11 @@ pub const DNA = struct {
                 }  
             },
         }
+
+        // Reverse complement in 3' to 5' direction
+        const backwards = try threeToFive(allocator, self.complement);
+        defer allocator.free(backwards);
+        
         var index: usize = 0;
         var buffer1: [70]u8 = undefined;
         var buffer2: [70]u8 = undefined;
@@ -116,7 +121,7 @@ pub const DNA = struct {
 
             const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..index + 60]});
             const line2 = try std.fmt.bufPrint(&buffer2, "{s} {d:>5}\n", .{ ruler, index + 60 });
-            const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{self.complement[index..index + 60]});
+            const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{backwards[index..index + 60]});
             const line4 = try std.fmt.bufPrint(&buffer4, "{s}\n", .{aminoacids.items[index..index + 60]});
             try file.writeStreamingAll(io, line1);
             try file.writeStreamingAll(io, line2);
@@ -126,7 +131,7 @@ pub const DNA = struct {
         }
         const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..]});
         const line2 = try std.fmt.bufPrint(&buffer2, "{s} {d:>5}\n", .{ruler[0..line1.len - 1], index + line1.len - 1});
-        const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{self.complement[index..]});
+        const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{backwards[index..]});
         const line4 = try std.fmt.bufPrint(&buffer4, "{s}\n", .{aminoacids.items[index..]});
         try file.writeStreamingAll(io, line1);
         try file.writeStreamingAll(io, line2);
@@ -138,8 +143,11 @@ pub const DNA = struct {
         self.translation = try self.translate(allocator);
     }
 
-    pub fn printOrfs(self: DNA, allocator: std.mem.Allocator, cutoff: ?usize) void {
-        _ = allocator;
+//    pub fn printOrfs(self: DNA, allocator: std.mem.Allocator, cutoff: ?usize) void {
+        pub fn printOrfs(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, cutoff: ?usize) !void {
+        //             try file.writeStreamingAll(io, line1);
+        //         const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..]});
+//        _ = allocator;
         var filter: usize = undefined;
         if (cutoff) |value| {
             filter = value;
@@ -147,22 +155,31 @@ pub const DNA = struct {
             filter = 0;
         }
         
-        var seq: []u8 = undefined;
-        if (self.translation) |value| {
+            var seq: []u8 = undefined;
+
+            const header = try std.fmt.allocPrint(allocator, "Potential ORFs larger than {d} amino acids:\n", .{filter});
+            defer allocator.free(header);
+            try file.writeStreamingAll(io, header);
+            if (self.translation) |value| {
             for (0..6) |i| {
                 seq = value[i];
                 var orfs = std.mem.tokenizeScalar(u8, seq, '*');
+                // const head = try std.fmt.allocPrint(allocator, "frame {d}\n", .{i});
+                // defer allocator.free(head);
+//                try file.writeStreamingAll(io, head);
                 while (true) {
                     if (orfs.next()) |orf| {
                         if (orf.len > filter) {
-                            std.debug.print("frame {d}: ", .{i});
-                            std.debug.print("{s}\n\n", .{orf});
+                            const line = try std.fmt.allocPrint(allocator, "frame {d}: {s} {d}\n", .{ i, orf, orf.len });
+                            defer allocator.free(line);
+                            try file.writeStreamingAll(io, line);
                         }
                     } else {
                         break;
                     }
                 }
-            }
+                }
+                            try file.writeStreamingAll(io, "\n");
         }
 
     }
@@ -182,6 +199,17 @@ pub const DNA = struct {
             revcomp[forward.len - i] = newchar;
         }
         return revcomp;
+    }
+
+    fn threeToFive(allocator: std.mem.Allocator, sequence: []const u8) ![]u8 {
+        var backwards = try allocator.alloc(u8, sequence.len);
+        errdefer allocator.free(backwards);
+        var i = sequence.len;
+        while (i > 0) : (i -= 1) {
+            backwards[sequence.len - i] = sequence[i - 1];
+        }
+        
+        return backwards;
     }
 
     pub fn format(self: DNA, writer: *Io.Writer) !void {
@@ -321,9 +349,9 @@ const massMap: std.EnumArray(AminoAcid, f32) = .init(.{
     .Y = 163.17512,
 });
 
-/// Creates DNA structs from fasta formatted sequence files.
+/// Creates DNA types from fasta formatted sequence files.
 ///
-/// This function parses fasta files, creates DNA structs, and places them
+/// This function parses fasta files, creates DNA types, and places them
 /// into a queue.
 ///
 /// # Parameters
