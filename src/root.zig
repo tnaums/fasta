@@ -69,7 +69,7 @@ pub const DNA = struct {
         return DNA.init(allocator, combined_header, combined_sequence);
     }
 
-    pub fn mapDNA(self: *const DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, frame: readingframe) !void {
+    pub fn mapDNA(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, frame: readingframe) !void {
         const frameInt = @intFromEnum(frame);
         const ruler = "----:----|----:----|----:----|----:----|----:----|----:----|";
         if (self.translation) |value| {
