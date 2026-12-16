@@ -35,7 +35,6 @@ pub const DNA = struct {
     complement: []const u8,
     translation: ?[6][]u8 = null,
 
-    
     pub fn init(allocator: std.mem.Allocator, header: []const u8, sequence: []const u8) !DNA {
         const h = try allocator.dupe(u8, header);
         errdefer allocator.free(h);
@@ -52,7 +51,9 @@ pub const DNA = struct {
 
     pub fn deinit(self: DNA, allocator: std.mem.Allocator) void {
         if (self.translation) |value| {
-            for (0..6) |t| {allocator.free(value[t]);}
+            for (0..6) |t| {
+                allocator.free(value[t]);
+            }
         }
         allocator.free(self.complement);
         allocator.free(self.sequence);
@@ -68,7 +69,7 @@ pub const DNA = struct {
         return DNA.init(allocator, combined_header, combined_sequence);
     }
 
-    pub fn mapDNA(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, frame: readingframe) !void {
+    pub fn mapDNA(self: *const DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, frame: readingframe) !void {
         const frameInt = @intFromEnum(frame);
         const ruler = "----:----|----:----|----:----|----:----|----:----|----:----|";
         if (self.translation) |value| {
@@ -84,12 +85,12 @@ pub const DNA = struct {
         }
         var aminoacids = std.ArrayList(u8).empty;
         defer aminoacids.deinit(allocator);
-        switch(frame) {
+        switch (frame) {
             .first => {
                 for (selectedFrame) |aa| {
                     try aminoacids.append(allocator, aa);
                     try aminoacids.append(allocator, ' ');
-                    try aminoacids.append(allocator, ' ');                    
+                    try aminoacids.append(allocator, ' ');
                 }
             },
             .second => {
@@ -104,25 +105,24 @@ pub const DNA = struct {
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, aa);
-                }  
+                }
             },
         }
 
         // Reverse complement in 3' to 5' direction
         const backwards = try threeToFive(allocator, self.complement);
         defer allocator.free(backwards);
-        
+
         var index: usize = 0;
         var buffer1: [70]u8 = undefined;
         var buffer2: [70]u8 = undefined;
         var buffer3: [70]u8 = undefined;
-        var buffer4: [70]u8 = undefined;        
+        var buffer4: [70]u8 = undefined;
         while (index < self.sequence.len - 60) : (index += 60) {
-
-            const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..index + 60]});
+            const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index .. index + 60]});
             const line2 = try std.fmt.bufPrint(&buffer2, "{s} {d:>5}\n", .{ ruler, index + 60 });
-            const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{backwards[index..index + 60]});
-            const line4 = try std.fmt.bufPrint(&buffer4, "{s}\n", .{aminoacids.items[index..index + 60]});
+            const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{backwards[index .. index + 60]});
+            const line4 = try std.fmt.bufPrint(&buffer4, "{s}\n", .{aminoacids.items[index .. index + 60]});
             try file.writeStreamingAll(io, line1);
             try file.writeStreamingAll(io, line2);
             try file.writeStreamingAll(io, line3);
@@ -130,7 +130,7 @@ pub const DNA = struct {
             try file.writeStreamingAll(io, "\n");
         }
         const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..]});
-        const line2 = try std.fmt.bufPrint(&buffer2, "{s} {d:>5}\n", .{ruler[0..line1.len - 1], index + line1.len - 1});
+        const line2 = try std.fmt.bufPrint(&buffer2, "{s} {d:>5}\n", .{ ruler[0 .. line1.len - 1], index + line1.len - 1 });
         const line3 = try std.fmt.bufPrint(&buffer3, "{s}\n", .{backwards[index..]});
         const line4 = try std.fmt.bufPrint(&buffer4, "{s}\n", .{aminoacids.items[index..]});
         try file.writeStreamingAll(io, line1);
@@ -143,30 +143,24 @@ pub const DNA = struct {
         self.translation = try self.translate(allocator);
     }
 
-//    pub fn printOrfs(self: DNA, allocator: std.mem.Allocator, cutoff: ?usize) void {
-        pub fn printOrfs(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, cutoff: ?usize) !void {
-        //             try file.writeStreamingAll(io, line1);
-        //         const line1 = try std.fmt.bufPrint(&buffer1, "{s}\n", .{self.sequence[index..]});
-//        _ = allocator;
+
+    pub fn printOrfs(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, cutoff: ?usize) !void {
         var filter: usize = undefined;
         if (cutoff) |value| {
             filter = value;
         } else {
             filter = 0;
         }
-        
-            var seq: []u8 = undefined;
 
-            const header = try std.fmt.allocPrint(allocator, "Potential ORFs larger than {d} amino acids:\n", .{filter});
-            defer allocator.free(header);
-            try file.writeStreamingAll(io, header);
-            if (self.translation) |value| {
+        var seq: []u8 = undefined;
+
+        const header = try std.fmt.allocPrint(allocator, "Potential ORFs larger than {d} amino acids:\n", .{filter});
+        defer allocator.free(header);
+        try file.writeStreamingAll(io, header);
+        if (self.translation) |value| {
             for (0..6) |i| {
                 seq = value[i];
                 var orfs = std.mem.tokenizeScalar(u8, seq, '*');
-                // const head = try std.fmt.allocPrint(allocator, "frame {d}\n", .{i});
-                // defer allocator.free(head);
-//                try file.writeStreamingAll(io, head);
                 while (true) {
                     if (orfs.next()) |orf| {
                         if (orf.len > filter) {
@@ -178,12 +172,11 @@ pub const DNA = struct {
                         break;
                     }
                 }
-                }
-                            try file.writeStreamingAll(io, "\n");
+            }
+            try file.writeStreamingAll(io, "\n");
         }
-
     }
-    
+
     fn reverseComplement(allocator: std.mem.Allocator, forward: []const u8) ![]const u8 {
         var revcomp = try allocator.alloc(u8, forward.len);
         var i = forward.len;
@@ -208,7 +201,7 @@ pub const DNA = struct {
         while (i > 0) : (i -= 1) {
             backwards[sequence.len - i] = sequence[i - 1];
         }
-        
+
         return backwards;
     }
 
@@ -293,13 +286,13 @@ pub const Protein = struct {
 
         return mass / 1000;
     }
-        pub fn format(self: Protein, writer: *Io.Writer) !void {
-            try writer.print(">{s}|{d:.2}kDa\n", .{ self.header, self.mass });
-            var lineIndex: usize = 0;
-            while (lineIndex + 60 < self.sequence.len) : (lineIndex += 60) {
-                try writer.print("{s}\n", .{self.sequence[lineIndex .. lineIndex + 60]});
-            }
-            try writer.print("{s}\n", .{self.sequence[lineIndex..]});
+    pub fn format(self: Protein, writer: *Io.Writer) !void {
+        try writer.print(">{s}|{d:.2}kDa\n", .{ self.header, self.mass });
+        var lineIndex: usize = 0;
+        while (lineIndex + 60 < self.sequence.len) : (lineIndex += 60) {
+            try writer.print("{s}\n", .{self.sequence[lineIndex .. lineIndex + 60]});
+        }
+        try writer.print("{s}\n", .{self.sequence[lineIndex..]});
     }
 };
 
@@ -560,7 +553,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
             if (err == error.EndOfStream) break;
             return err;
         };
-//        std.debug.print("n = {d}\n", .{n});
+        //        std.debug.print("n = {d}\n", .{n});
 
         var i: usize = 0;
 
@@ -580,10 +573,10 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
             const newlines_number: u8 = @popCount(mask2); // might be 0 or 1 or 2 or 3 new lines
 
             // For debugging
-//            std.debug.print("\nLoop number {d}; {any}\n", .{ vcounter, myState });
-//            std.debug.print("{b:>32}: {d}\n", .{ mask, newsequences_index_left });
-//            std.debug.print("{b:>32}: {d}\n", .{ mask2, newlines_index_left });
-            
+            //            std.debug.print("\nLoop number {d}; {any}\n", .{ vcounter, myState });
+            //            std.debug.print("{b:>32}: {d}\n", .{ mask, newsequences_index_left });
+            //            std.debug.print("{b:>32}: {d}\n", .{ mask2, newlines_index_left });
+
             if (myState) |s| {
                 switch (s) {
                     .inHeader => {
@@ -668,7 +661,6 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
                             try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
                             try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize - 1]);
                             continue;
-                            
                         }
                         if (newlines_index_left == VSize) {
                             // in sequence and no newlines; just append to sequence
@@ -736,7 +728,6 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
     try queue.putOne(io, f);
 }
 
-
 /// Creates one DNA struct from a fasta formatted sequence file.
 ///
 /// This function opens a fast formatted DNA sequence file, and returns a single DNA struct.
@@ -762,7 +753,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
 ///    const filepath = args[1];
 ///    var dna = try fasta.parseSingleDNA(io, allocator, filepath);
 ///    try dna.addTranslation(allocator);
-///    
+///
 ///}
 ///```
 pub fn parseSingleDNA(io: Io, allocator: std.mem.Allocator, filepath: []const u8) !DNA {
