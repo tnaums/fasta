@@ -480,6 +480,7 @@ pub fn parseProtein(io: Io, allocator: std.mem.Allocator, queue: *Io.Queue(Prote
                     .inSequence => {
                         if (buf[i] == '>') {
                             const p: Protein = try .init(allocator, header.items, sequence.items);
+                            errdefer p.deinit(allocator);
                             try queue.putOne(io, p);
                             sequence.clearRetainingCapacity();
                             header.clearRetainingCapacity();
@@ -500,6 +501,7 @@ pub fn parseProtein(io: Io, allocator: std.mem.Allocator, queue: *Io.Queue(Prote
         }
     }
     const p = try Protein.init(allocator, header.items, sequence.items);
+    errdefer p.deinit(allocator);
     try queue.putOne(io, p);
 }
 
@@ -594,7 +596,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
                                 try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
                                 // put sequence in queue here
                                 const p = try Protein.init(allocator, header.items, sequence.items);
-                                //                            defer p.deinit(allocator);
+//                                errdefer p.deinit(allocator);
                                 try queue.putOne(io, p);
 
                                 header.clearRetainingCapacity();
@@ -609,6 +611,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
                                     try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
 
                                     const p = try Protein.init(allocator, header.items, sequence.items);
+//                                    errdefer p.deinit(allocator);
                                     try queue.putOne(io, p);
 
                                     header.clearRetainingCapacity();
