@@ -70,7 +70,7 @@ pub const DNA = struct {
     }
 
     pub fn mapDNA(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, frame: readingframe) !void {
-        const frameInt = @intFromEnum(frame);
+        const frameInt = @backingInt(frame);
         const ruler = "----:----|----:----|----:----|----:----|----:----|----:----|";
         if (self.translation) |value| {
             _ = value;
@@ -142,7 +142,6 @@ pub const DNA = struct {
     pub fn addTranslation(self: *DNA, allocator: std.mem.Allocator) !void {
         self.translation = try self.translate(allocator);
     }
-
 
     pub fn printOrfs(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, cutoff: ?usize) !void {
         var filter: usize = undefined;
@@ -596,7 +595,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
                                 try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
                                 // put sequence in queue here
                                 const p = try Protein.init(allocator, header.items, sequence.items);
-//                                errdefer p.deinit(allocator);
+                                //                                errdefer p.deinit(allocator);
                                 try queue.putOne(io, p);
 
                                 header.clearRetainingCapacity();
@@ -611,7 +610,7 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
                                     try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
 
                                     const p = try Protein.init(allocator, header.items, sequence.items);
-//                                    errdefer p.deinit(allocator);
+                                    //                                    errdefer p.deinit(allocator);
                                     try queue.putOne(io, p);
 
                                     header.clearRetainingCapacity();
