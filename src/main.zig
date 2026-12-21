@@ -28,7 +28,7 @@ pub fn main(init: std.process.Init) !void {
         .protein => {
             var storage: [4]fasta.Protein = undefined; // ring buffer for queue
             var queue: std.Io.Queue(fasta.Protein) = .init(&storage);
-            var producer_task = try init.io.concurrent(fasta.parseProteinSIMD, .{ init.io, init.gpa, &queue, file });
+            var producer_task = try init.io.concurrent(fasta.parseProtein, .{ init.io, init.gpa, &queue, file });
             defer producer_task.cancel(init.io) catch {};
             var massiest: f32 = 0;
 
@@ -88,7 +88,7 @@ pub fn main(init: std.process.Init) !void {
 
                 try stdout.writeStreamingAll(init.io, "------------------------------------------------------------\n");
                 const t_start2 = std.Io.Timestamp.now(init.io, .awake);
-                const isValid: bool = validateDNA(myDNA);
+                const isValid: bool = validateDNA2(myDNA);
                 const elapsed2 = t_start2.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMicroseconds();
                 std.debug.print("Validation took {d} μS\n", .{elapsed2});
 
@@ -114,46 +114,46 @@ pub fn main(init: std.process.Init) !void {
     try stdout.writeStreamingAll(init.io, finalTally);
 }
 
-// This is a work in progress...
-fn validateDNA(dna: fasta.DNA) bool {
-    const VSize = std.simd.suggestVectorLength(u8).?;
-    const Vector = @Vector(VSize, u8);
-    const Bitmask = std.meta.Int(.unsigned, VSize);
+// // This is a work in progress...
+// fn validateDNA(dna: fasta.DNA) bool {
+//     const VSize = std.simd.suggestVectorLength(u8).?;
+//     const Vector = @Vector(VSize, u8);
+//     const Bitmask = std.meta.Int(.unsigned, VSize);
 
-    const adenines: Vector = @splat('A');
-    const cytosines: Vector = @splat('C');
-    const guanines: Vector = @splat('G');
-    const thymidines: Vector = @splat('T');
+//     const adenines: Vector = @splat('A');
+//     const cytosines: Vector = @splat('C');
+//     const guanines: Vector = @splat('G');
+//     const thymidines: Vector = @splat('T');
 
-    var i: usize = 0;
-    // 1. SIMD LOOP
-    while (i + VSize <= dna.sequence.len) : (i += VSize) {
-        const v: Vector = dna.sequence[i..][0..VSize].*;
-        const a = v == adenines;
-        const c = v == cytosines;
-        const g = v == guanines;
-        const t = v == thymidines;
+//     var i: usize = 0;
+//     // 1. SIMD LOOP
+//     while (i + VSize <= dna.sequence.len) : (i += VSize) {
+//         const v: Vector = dna.sequence[i..][0..VSize].*;
+//         const a = v == adenines;
+//         const c = v == cytosines;
+//         const g = v == guanines;
+//         const t = v == thymidines;
 
-        const maskA: Bitmask = @bitCast(a);
-        const maskC: Bitmask = @bitCast(c);
-        const maskG: Bitmask = @bitCast(g);
-        const maskT: Bitmask = @bitCast(t);
+//         const maskA: Bitmask = @bitCast(a);
+//         const maskC: Bitmask = @bitCast(c);
+//         const maskG: Bitmask = @bitCast(g);
+//         const maskT: Bitmask = @bitCast(t);
 
-        const total = @popCount(maskA) + @popCount(maskC) + @popCount(maskG) + @popCount(maskT);
-        if (total != 32) return false;
-    }
-    // process remaining bytes
-    while (i < dna.sequence.len) : (i += 1) {
-        const a = dna.sequence[i] == 'A';
-        const c = dna.sequence[i] == 'C';
-        const g = dna.sequence[i] == 'G';
-        const t = dna.sequence[i] == 'T';
-        if (!(a or c or g or t)) {
-            return false;
-        }
-    }
-    return true;
-}
+//         const total = @popCount(maskA) + @popCount(maskC) + @popCount(maskG) + @popCount(maskT);
+//         if (total != 32) return false;
+//     }
+//     // process remaining bytes
+//     while (i < dna.sequence.len) : (i += 1) {
+//         const a = dna.sequence[i] == 'A';
+//         const c = dna.sequence[i] == 'C';
+//         const g = dna.sequence[i] == 'G';
+//         const t = dna.sequence[i] == 'T';
+//         if (!(a or c or g or t)) {
+//             return false;
+//         }
+//     }
+//     return true;
+// }
 
 // This is a work in progress...
 fn validateDNA2(dna: fasta.DNA) bool {

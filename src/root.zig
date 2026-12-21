@@ -528,207 +528,207 @@ pub fn parseProtein(io: Io, allocator: std.mem.Allocator, queue: *Io.Queue(Prote
 ///     defer myProtein.deinit(init.gpa);
 ///}
 ///```
-pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io.Queue(Protein), file: Io.File) !void {
-    defer queue.close(io);
-    const state = enum { inHeader, inSequence };
-    var myState: ?state = null;
+// pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io.Queue(Protein), file: Io.File) !void {
+//     defer queue.close(io);
+//     const state = enum { inHeader, inSequence };
+//     var myState: ?state = null;
 
-    var vcounter: u32 = 0;
+//     var vcounter: u32 = 0;
 
-    // 64KB buffer for high throughput
-    var buffer: [64 * 1024]u8 = undefined;
-    // SIMD Configuration
-    const VSize = std.simd.suggestVectorLength(u8).?;
-    const Vector = @Vector(VSize, u8);
-    const nl: Vector = @splat('\n');
-    const ns: Vector = @splat('>');
+//     // 64KB buffer for high throughput
+//     var buffer: [64 * 1024]u8 = undefined;
+//     // SIMD Configuration
+//     const VSize = std.simd.suggestVectorLength(u8).?;
+//     const Vector = @Vector(VSize, u8);
+//     const nl: Vector = @splat('\n');
+//     const ns: Vector = @splat('>');
 
-    var header: std.ArrayList(u8) = .empty;
-    var sequence: std.ArrayList(u8) = .empty;
-    defer header.deinit(allocator);
-    defer sequence.deinit(allocator);
-    const Bitmask = std.meta.Int(.unsigned, VSize);
+//     var header: std.ArrayList(u8) = .empty;
+//     var sequence: std.ArrayList(u8) = .empty;
+//     defer header.deinit(allocator);
+//     defer sequence.deinit(allocator);
+//     const Bitmask = std.meta.Int(.unsigned, VSize);
 
-    while (true) {
-        const n = file.readStreaming(io, &.{&buffer}) catch |err| {
-            if (err == error.EndOfStream) break;
-            return err;
-        };
-        //        std.debug.print("n = {d}\n", .{n});
+//     while (true) {
+//         const n = file.readStreaming(io, &.{&buffer}) catch |err| {
+//             if (err == error.EndOfStream) break;
+//             return err;
+//         };
+//         //        std.debug.print("n = {d}\n", .{n});
 
-        var i: usize = 0;
+//         var i: usize = 0;
 
-        // 1. SIMD LOOP
-        while (i + VSize <= n) : (i += VSize) {
-            vcounter += 1;
+//         // 1. SIMD LOOP
+//         while (i + VSize <= n) : (i += VSize) {
+//             vcounter += 1;
 
-            const v: Vector = buffer[i..][0..VSize].*;
-            const newLines = v == nl;
-            const newSequences = v == ns;
+//             const v: Vector = buffer[i..][0..VSize].*;
+//             const newLines = v == nl;
+//             const newSequences = v == ns;
 
-            const mask: Bitmask = @bitCast(newSequences);
-            const mask2: Bitmask = @bitCast(newLines);
+//             const mask: Bitmask = @bitCast(newSequences);
+//             const mask2: Bitmask = @bitCast(newLines);
 
-            const newsequences_index_left = @ctz(mask); // matches left-most '>'
-            const newlines_index_left = @ctz(mask2); // matches left-most '\n'
-            const newlines_number: u8 = @popCount(mask2); // might be 0 or 1 or 2 or 3 new lines
+//             const newsequences_index_left = @ctz(mask); // matches left-most '>'
+//             const newlines_index_left = @ctz(mask2); // matches left-most '\n'
+//             const newlines_number: u8 = @popCount(mask2); // might be 0 or 1 or 2 or 3 new lines
 
-            // For debugging
-            //            std.debug.print("\nLoop number {d}; {any}\n", .{ vcounter, myState });
-            //            std.debug.print("{b:>32}: {d}\n", .{ mask, newsequences_index_left });
-            //            std.debug.print("{b:>32}: {d}\n", .{ mask2, newlines_index_left });
+//             // For debugging
+//             //            std.debug.print("\nLoop number {d}; {any}\n", .{ vcounter, myState });
+//             //            std.debug.print("{b:>32}: {d}\n", .{ mask, newsequences_index_left });
+//             //            std.debug.print("{b:>32}: {d}\n", .{ mask2, newlines_index_left });
 
-            if (myState) |s| {
-                switch (s) {
-                    .inHeader => {
-                        if (newlines_index_left != 0) {
-                            try header.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
-                        }
-                        try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
-                        myState = state.inSequence;
-                    },
-                    .inSequence => {
-                        if (newsequences_index_left != VSize) { // found a new sequence
-                            if (newlines_number == 3) {
-                                const newlines_index_right = @clz(mask2); // matches right-most '\n'
-                                try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
-                                try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
-                                // put sequence in queue here
-                                const p = try Protein.init(allocator, header.items, sequence.items);
-                                //                                errdefer p.deinit(allocator);
-                                try queue.putOne(io, p);
+//             if (myState) |s| {
+//                 switch (s) {
+//                     .inHeader => {
+//                         if (newlines_index_left != 0) {
+//                             try header.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                         }
+//                         try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
+//                         myState = state.inSequence;
+//                     },
+//                     .inSequence => {
+//                         if (newsequences_index_left != VSize) { // found a new sequence
+//                             if (newlines_number == 3) {
+//                                 const newlines_index_right = @clz(mask2); // matches right-most '\n'
+//                                 try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                                 try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
+//                                 // put sequence in queue here
+//                                 const p = try Protein.init(allocator, header.items, sequence.items);
+//                                 //                                errdefer p.deinit(allocator);
+//                                 try queue.putOne(io, p);
 
-                                header.clearRetainingCapacity();
-                                sequence.clearRetainingCapacity();
-                                try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize - 1 - newlines_index_right]);
-                                try sequence.appendSlice(allocator, buffer[i + VSize - newlines_index_right .. i + VSize]);
-                                continue;
-                            }
-                            if (newlines_number == 2) {
-                                if (newlines_index_left + 1 > newsequences_index_left - 1) {
-                                    const newlines_index_right = @clz(mask2); // matches right-most '\n'
-                                    try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                                 header.clearRetainingCapacity();
+//                                 sequence.clearRetainingCapacity();
+//                                 try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize - 1 - newlines_index_right]);
+//                                 try sequence.appendSlice(allocator, buffer[i + VSize - newlines_index_right .. i + VSize]);
+//                                 continue;
+//                             }
+//                             if (newlines_number == 2) {
+//                                 if (newlines_index_left + 1 > newsequences_index_left - 1) {
+//                                     const newlines_index_right = @clz(mask2); // matches right-most '\n'
+//                                     try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
 
-                                    const p = try Protein.init(allocator, header.items, sequence.items);
-                                    //                                    errdefer p.deinit(allocator);
-                                    try queue.putOne(io, p);
+//                                     const p = try Protein.init(allocator, header.items, sequence.items);
+//                                     //                                    errdefer p.deinit(allocator);
+//                                     try queue.putOne(io, p);
 
-                                    header.clearRetainingCapacity();
-                                    sequence.clearRetainingCapacity();
+//                                     header.clearRetainingCapacity();
+//                                     sequence.clearRetainingCapacity();
 
-                                    try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize - 1 - newlines_index_right]);
-                                    try sequence.appendSlice(allocator, buffer[i + VSize - newlines_index_right .. i + VSize]);
-                                    continue;
-                                }
-                                try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
-                                try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
-                                const p = try Protein.init(allocator, header.items, sequence.items);
-                                try queue.putOne(io, p);
+//                                     try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize - 1 - newlines_index_right]);
+//                                     try sequence.appendSlice(allocator, buffer[i + VSize - newlines_index_right .. i + VSize]);
+//                                     continue;
+//                                 }
+//                                 try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                                 try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + newsequences_index_left - 1]);
+//                                 const p = try Protein.init(allocator, header.items, sequence.items);
+//                                 try queue.putOne(io, p);
 
-                                header.clearRetainingCapacity();
-                                sequence.clearRetainingCapacity();
+//                                 header.clearRetainingCapacity();
+//                                 sequence.clearRetainingCapacity();
 
-                                try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize]);
-                                myState = state.inHeader;
-                                continue;
-                            } // end of nelines_number == 2
+//                                 try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize]);
+//                                 myState = state.inHeader;
+//                                 continue;
+//                             } // end of nelines_number == 2
 
-                            if (newsequences_index_left == 0) { // starts with >
-                                // put protein in queue first
-                                const p = try Protein.init(allocator, header.items, sequence.items);
-                                try queue.putOne(io, p);
+//                             if (newsequences_index_left == 0) { // starts with >
+//                                 // put protein in queue first
+//                                 const p = try Protein.init(allocator, header.items, sequence.items);
+//                                 try queue.putOne(io, p);
 
-                                header.clearRetainingCapacity();
-                                sequence.clearRetainingCapacity();
+//                                 header.clearRetainingCapacity();
+//                                 sequence.clearRetainingCapacity();
 
-                                try header.appendSlice(allocator, buffer[i + 1 .. i + newlines_index_left]);
-                                try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
-                                continue;
-                            }
-                            // start with sequence and ends in header; sequence\n>startOfHeader
-                            try sequence.appendSlice(allocator, buffer[i .. i + newsequences_index_left - 1]);
-                            const p = try Protein.init(allocator, header.items, sequence.items);
-                            try queue.putOne(io, p);
+//                                 try header.appendSlice(allocator, buffer[i + 1 .. i + newlines_index_left]);
+//                                 try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
+//                                 continue;
+//                             }
+//                             // start with sequence and ends in header; sequence\n>startOfHeader
+//                             try sequence.appendSlice(allocator, buffer[i .. i + newsequences_index_left - 1]);
+//                             const p = try Protein.init(allocator, header.items, sequence.items);
+//                             try queue.putOne(io, p);
 
-                            header.clearRetainingCapacity();
-                            sequence.clearRetainingCapacity();
+//                             header.clearRetainingCapacity();
+//                             sequence.clearRetainingCapacity();
 
-                            try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize]);
-                            myState = state.inHeader;
-                            continue;
-                        }
-                        // if there aren't any new sequence characters
-                        if (newlines_number == 2) {
-                            // only happens if the final character is a new line
-                            try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
-                            try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize - 1]);
-                            continue;
-                        }
-                        if (newlines_index_left == VSize) {
-                            // in sequence and no newlines; just append to sequence
-                            try sequence.appendSlice(allocator, buffer[i .. i + VSize]);
-                            continue;
-                        }
-                        if (newlines_index_left == 0) {
-                            // first character is \n, just append the rest
-                            try sequence.appendSlice(allocator, buffer[i + 1 .. i + VSize]);
-                            continue;
-                        }
-                        // single internal newline, append either side to sequence
-                        try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
-                        try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
-                    },
-                }
-            } else {
-                if (newsequences_index_left != VSize) { // There is a new sequence
-                    if (newlines_index_left == VSize) { // newsequence without newline
-                        try header.appendSlice(allocator, buffer[i .. i + VSize]);
-                        myState = state.inHeader;
-                        continue;
-                    }
-                    try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + newlines_index_left]);
-                    try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
-                    myState = state.inSequence;
-                }
-            }
-        } // end of SIMD loop
-        // process the remaining bytes in the buffer
-        while (i < n) : (i += 1) {
-            const byte: u8 = buffer[i];
-            if (myState) |s| {
-                switch (s) {
-                    .inHeader => {
-                        if (byte == '\n') {
-                            myState = state.inSequence;
-                            continue;
-                        }
-                        try header.append(allocator, byte);
-                    },
-                    .inSequence => {
-                        if (byte == '>') {
-                            const f: Protein = try .init(allocator, header.items, sequence.items);
-                            try queue.putOne(io, f);
-                            sequence.clearRetainingCapacity();
-                            header.clearRetainingCapacity();
-                            myState = state.inHeader;
-                            continue;
-                        }
-                        if (byte != '\n') {
-                            try sequence.append(allocator, byte);
-                        }
-                    },
-                }
-            } else {
-                if (byte == '>') {
-                    myState = state.inHeader;
-                    continue;
-                }
-            }
-        }
-    }
-    const f = try Protein.init(allocator, header.items, sequence.items);
-    try queue.putOne(io, f);
-}
+//                             try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + VSize]);
+//                             myState = state.inHeader;
+//                             continue;
+//                         }
+//                         // if there aren't any new sequence characters
+//                         if (newlines_number == 2) {
+//                             // only happens if the final character is a new line
+//                             try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                             try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize - 1]);
+//                             continue;
+//                         }
+//                         if (newlines_index_left == VSize) {
+//                             // in sequence and no newlines; just append to sequence
+//                             try sequence.appendSlice(allocator, buffer[i .. i + VSize]);
+//                             continue;
+//                         }
+//                         if (newlines_index_left == 0) {
+//                             // first character is \n, just append the rest
+//                             try sequence.appendSlice(allocator, buffer[i + 1 .. i + VSize]);
+//                             continue;
+//                         }
+//                         // single internal newline, append either side to sequence
+//                         try sequence.appendSlice(allocator, buffer[i .. i + newlines_index_left]);
+//                         try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
+//                     },
+//                 }
+//             } else {
+//                 if (newsequences_index_left != VSize) { // There is a new sequence
+//                     if (newlines_index_left == VSize) { // newsequence without newline
+//                         try header.appendSlice(allocator, buffer[i .. i + VSize]);
+//                         myState = state.inHeader;
+//                         continue;
+//                     }
+//                     try header.appendSlice(allocator, buffer[i + newsequences_index_left + 1 .. i + newlines_index_left]);
+//                     try sequence.appendSlice(allocator, buffer[i + newlines_index_left + 1 .. i + VSize]);
+//                     myState = state.inSequence;
+//                 }
+//             }
+//         } // end of SIMD loop
+//         // process the remaining bytes in the buffer
+//         while (i < n) : (i += 1) {
+//             const byte: u8 = buffer[i];
+//             if (myState) |s| {
+//                 switch (s) {
+//                     .inHeader => {
+//                         if (byte == '\n') {
+//                             myState = state.inSequence;
+//                             continue;
+//                         }
+//                         try header.append(allocator, byte);
+//                     },
+//                     .inSequence => {
+//                         if (byte == '>') {
+//                             const f: Protein = try .init(allocator, header.items, sequence.items);
+//                             try queue.putOne(io, f);
+//                             sequence.clearRetainingCapacity();
+//                             header.clearRetainingCapacity();
+//                             myState = state.inHeader;
+//                             continue;
+//                         }
+//                         if (byte != '\n') {
+//                             try sequence.append(allocator, byte);
+//                         }
+//                     },
+//                 }
+//             } else {
+//                 if (byte == '>') {
+//                     myState = state.inHeader;
+//                     continue;
+//                 }
+//             }
+//         }
+//     }
+//     const f = try Protein.init(allocator, header.items, sequence.items);
+//     try queue.putOne(io, f);
+// }
 
 /// Creates one DNA struct from a fasta formatted sequence file.
 ///
