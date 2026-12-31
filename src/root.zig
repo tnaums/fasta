@@ -81,7 +81,7 @@ pub const DNA = struct {
         if (self.translation) |value| {
             _ = value;
         } else {
-            self.translation = try self.translate(allocator);
+            try self.addTranslation(allocator);
         }
         var selectedFrame: []u8 = undefined;
         if (self.translation) |value| {
@@ -145,9 +145,6 @@ pub const DNA = struct {
         try writer.flush();
     }
 
-    pub fn addTranslation(self: *DNA, allocator: std.mem.Allocator) !void {
-        self.translation = try self.translate(allocator);
-    }
 
     pub fn printOrfs(self: *DNA, writer: *Io.Writer, cutoff: ?usize) !void {
         var filter: usize = undefined;
@@ -225,15 +222,20 @@ pub const DNA = struct {
         try writer.print("{s}\n", .{self.sequence[lineIndex..]});
     }
 
-    fn translate(self: DNA, allocator: std.mem.Allocator) ![6][]u8 {
+    pub fn addTranslation(self: *DNA, allocator: std.mem.Allocator) !void {
         var accumulator: [6][]u8 = undefined;
         var j: usize = 0;
-
-        while (j < 3) : (j += 1) {
+        while (j < 6) : (j += 1) {
+            var sequence: []const u8 = undefined;
+            if (j < 3) {
+                sequence = self.sequence;
+            } else {
+                sequence = self.complement;
+            }
             var aminoacids = std.ArrayList(u8).empty;
             defer aminoacids.deinit(allocator);
 
-            var index: usize = 0 + j;
+            var index: usize = j % 3; // 0, 1, 2, 0, 1, 2
             while (index < self.sequence.len - 2) : (index += 3) {
                 const codon = self.sequence[index .. index + 3];
                 const aminoacid = geneticCode.get(codon) orelse 'X';
@@ -241,19 +243,8 @@ pub const DNA = struct {
             }
             accumulator[j] = try aminoacids.toOwnedSlice(allocator);
         }
-        while (j < 6) : (j += 1) {
-            var aminoacids = std.ArrayList(u8).empty;
-            defer aminoacids.deinit(allocator);
 
-            var index: usize = j - 3;
-            while (index < self.complement.len - 2) : (index += 3) {
-                const codon = self.complement[index .. index + 3];
-                const aminoacid = geneticCode.get(codon) orelse 'X';
-                try aminoacids.append(allocator, aminoacid);
-            }
-            accumulator[j] = try aminoacids.toOwnedSlice(allocator);
-        }
-        return accumulator;
+        self.translation = accumulator;
     }
 };
 
