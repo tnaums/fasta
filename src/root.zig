@@ -149,7 +149,7 @@ pub const DNA = struct {
         self.translation = try self.translate(allocator);
     }
 
-    pub fn printOrfs(self: *DNA, allocator: std.mem.Allocator, io: Io, file: Io.File, cutoff: ?usize) !void {
+    pub fn printOrfs(self: *DNA, writer: *Io.Writer, cutoff: ?usize) !void {
         var filter: usize = undefined;
         if (cutoff) |value| {
             filter = value;
@@ -159,26 +159,31 @@ pub const DNA = struct {
 
         var seq: []u8 = undefined;
 
-        const header = try std.fmt.allocPrint(allocator, "Potential ORFs larger than {d} amino acids:\n", .{filter});
-        defer allocator.free(header);
-        try file.writeStreamingAll(io, header);
+        try writer.print("Potential ORFs larger than {d} amino acids:\n", .{filter});
         if (self.translation) |value| {
             for (0..6) |i| {
                 seq = value[i];
+                const frame: readingframe = @fromBackingInt(@intCast(i));                
                 var orfs = std.mem.tokenizeScalar(u8, seq, '*');
                 while (true) {
                     if (orfs.next()) |orf| {
                         if (orf.len > filter) {
-                            const line = try std.fmt.allocPrint(allocator, "frame {d}: {s} {d}\n", .{ i, orf, orf.len });
-                            defer allocator.free(line);
-                            try file.writeStreamingAll(io, line);
+                            try writer.print("{s}: ", .{@tagName(frame)});
+                            for (orf, 1..) |aa, index| {
+                                try writer.print("{c}", .{aa});
+                                if (index % 60 == 0) {
+                                    try writer.print("\n      ", .{});
+                                }
+                            }
+                            try writer.print(" {d}\n", .{orf.len});
                         }
                     } else {
                         break;
                     }
                 }
             }
-            try file.writeStreamingAll(io, "\n");
+            try writer.print("\n", .{});
+            try writer.flush();
         }
     }
 
