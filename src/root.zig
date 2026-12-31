@@ -77,7 +77,7 @@ pub const DNA = struct {
 
     pub fn mapDNA(self: *DNA, allocator: std.mem.Allocator, writer: *Io.Writer, frame: readingframe) !void {
         const frameInt = @backingInt(frame);
-        std.debug.print("frameInt: {d}\n", .{frameInt});
+
         const ruler = "----:----|----:----|----:----|----:----|----:----|----:----|";
         if (self.translation) |value| {
             _ = value;
@@ -118,23 +118,24 @@ pub const DNA = struct {
 
         var backwards: []const u8 = undefined;
         defer allocator.free(backwards);
-        var forward: []const u8 = undefined;
-//        defer allocator.free(forward);
+        var forwards: []const u8 = undefined;
+
   
         
         // Reverse complement in 3' to 5' direction
         if (@backingInt(frame) < 3) {
-            forward = self.sequence;
+            forwards = self.sequence;
             backwards = try threeToFive(allocator, self.complement);
         } else {
             backwards = try threeToFive(allocator, self.sequence);
-            forward = self.complement;
+            forwards = self.complement;
         }
 
         var index: usize = 0;
+        try writer.print(">{s}->{s}\n", .{ self.header, @tagName(frame) });        
         if (self.sequence.len > 60) {
             while (index < self.sequence.len - 60) : (index += 60) {
-                try writer.print("{s}\n", .{forward[index .. index + 60]});
+                try writer.print("{s}\n", .{forwards[index .. index + 60]});
                 try writer.print("{s} {d:>5}\n", .{ ruler, index + 60 });
                 try writer.print("{s}\n", .{backwards[index .. index + 60]});
                 try writer.print("{s}\n", .{aminoacids.items[index .. index + 60]});
@@ -144,7 +145,7 @@ pub const DNA = struct {
 
         const leftover = self.sequence.len - index;
 
-        try writer.print("{s}\n", .{forward[index..]});
+        try writer.print("{s}\n", .{forwards[index..]});
         try writer.print("{s} {d:>5}\n", .{ ruler[0..leftover], index + leftover });
         try writer.print("{s}\n", .{backwards[index..]});
         try writer.print("{s}\n", .{aminoacids.items[index..]});
@@ -565,7 +566,6 @@ pub fn parseProteinSIMD(io: std.Io, allocator: std.mem.Allocator, queue: *std.Io
             if (err == error.EndOfStream) break;
             return err;
         };
-        //        std.debug.print("n = {d}\n", .{n});
 
         var i: usize = 0;
 

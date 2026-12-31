@@ -51,16 +51,14 @@ pub fn main(init: std.process.Init) !void {
                 if (myProtein.mass > massiest) {
                     massiest = myProtein.mass;
                 }
-                // const printProtein = try std.fmt.allocPrint(init.gpa, "{f}\n", .{myProtein});
-                // defer init.gpa.free(printProtein);
-                // try stdout.writeStreamingAll(init.io, printProtein);
             }
+            
             const elapsed = t_start.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMicroseconds();
             const elapsedPrint = try std.fmt.allocPrint(init.gpa, "elapsed time: {d} μS\n", .{elapsed});
             defer init.gpa.free(elapsedPrint);
             try stdout.writeStreamingAll(init.io, elapsedPrint);
 
-            const massprint = try std.fmt.allocPrint(init.gpa, "Largest mass was: {d} kDa\n", .{massiest});
+            const massprint = try std.fmt.allocPrint(init.gpa, "Largest mass was: {d:.2} kDa\n", .{massiest});
             defer init.gpa.free(massprint);
             try stdout.writeStreamingAll(init.io, massprint);
         },
@@ -85,15 +83,13 @@ pub fn main(init: std.process.Init) !void {
                     longest = length;
                 }
 
-                const fs = try std.fmt.allocPrint(init.gpa, "{f}\n", .{myDNA});
-                defer init.gpa.free(fs);
-                try stdout.writeStreamingAll(init.io, fs);
+                try stdout_writer.print("{f}\n", .{myDNA});
 
                 try myDNA.addTranslation(init.gpa);
                 try myDNA.printOrfs(stdout_writer, 100);
-                try myDNA.mapDNA(init.gpa, stdout_writer, fasta.readingframe.rev1);
+                try myDNA.mapDNA(init.gpa, stdout_writer, fasta.readingframe.rev2);
 
-                try stdout.writeStreamingAll(init.io, "------------------------------------------------------------\n");
+                try stdout_writer.print("------------------------------------------------------------\n", .{});
                 const t_start2 = std.Io.Timestamp.now(init.io, .awake);
                 const isValid: bool = validateDNA(myDNA);
                 const elapsed2 = t_start2.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMicroseconds();
@@ -106,19 +102,13 @@ pub fn main(init: std.process.Init) !void {
                 }
             }
             const elapsed = t_start.durationTo(std.Io.Timestamp.now(init.io, .awake)).toMilliseconds();
-            const elapsedPrint = try std.fmt.allocPrint(init.gpa, "elapsed time: {d} mS\n", .{elapsed});
-            defer init.gpa.free(elapsedPrint);
-            try stdout.writeStreamingAll(init.io, elapsedPrint);
+            try stdout_writer.print("elapsed time: {d} mS\n", .{elapsed});
 
-            const longprint = try std.fmt.allocPrint(init.gpa, "Longest gene was {d} nucleotides\n", .{longest});
-            defer init.gpa.free(longprint);
-            try stdout.writeStreamingAll(init.io, longprint);
+            try stdout_writer.print("Longest gene was {d} nucleotides\n", .{longest});
         },
     }
 
-    const finalTally = try std.fmt.allocPrint(init.gpa, "Created {d} Fasta objects\n", .{counter});
-    defer init.gpa.free(finalTally);
-    try stdout.writeStreamingAll(init.io, finalTally);
+    try stdout_writer.print("Created {d} Fasta objects\n", .{counter});
 }
 
 // This is a work in progress...
