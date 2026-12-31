@@ -91,7 +91,7 @@ pub fn main(init: std.process.Init) !void {
 
                 try myDNA.addTranslation(init.gpa);
                 try myDNA.printOrfs(stdout_writer, 100);
-                try myDNA.mapDNA(init.gpa, stdout_writer, fasta.readingframe.fwd1);
+                try myDNA.mapDNA(init.gpa, stdout_writer, fasta.readingframe.rev1);
 
                 try stdout.writeStreamingAll(init.io, "------------------------------------------------------------\n");
                 const t_start2 = std.Io.Timestamp.now(init.io, .awake);

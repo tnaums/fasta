@@ -77,6 +77,7 @@ pub const DNA = struct {
 
     pub fn mapDNA(self: *DNA, allocator: std.mem.Allocator, writer: *Io.Writer, frame: readingframe) !void {
         const frameInt = @backingInt(frame);
+        std.debug.print("frameInt: {d}\n", .{frameInt});
         const ruler = "----:----|----:----|----:----|----:----|----:----|----:----|";
         if (self.translation) |value| {
             _ = value;
@@ -92,37 +93,43 @@ pub const DNA = struct {
         var aminoacids = std.ArrayList(u8).empty;
         defer aminoacids.deinit(allocator);
         switch (frame) {
-            .fwd1 => {
+            .fwd1, .rev1 => {
                 for (selectedFrame) |aa| {
                     try aminoacids.append(allocator, aa);
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, ' ');
                 }
             },
-            .fwd2 => {
+            .fwd2, .rev2 => {
                 for (selectedFrame) |aa| {
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, aa);
                     try aminoacids.append(allocator, ' ');
                 }
             },
-            .fwd3 => {
+            .fwd3, .rev3 => {
                 for (selectedFrame) |aa| {
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, ' ');
                     try aminoacids.append(allocator, aa);
                 }
             },
-            else => {
-                std.debug.print("Reverse frames not yet implemented in mapDNA().\n", .{});
-                return;
-            },            
         }
 
-        // Reverse complement in 3' to 5' direction
-        const forward = self.sequence;
-        const backwards = try threeToFive(allocator, self.complement);
+        var backwards: []const u8 = undefined;
         defer allocator.free(backwards);
+        var forward: []const u8 = undefined;
+//        defer allocator.free(forward);
+  
+        
+        // Reverse complement in 3' to 5' direction
+        if (@backingInt(frame) < 3) {
+            forward = self.sequence;
+            backwards = try threeToFive(allocator, self.complement);
+        } else {
+            backwards = try threeToFive(allocator, self.sequence);
+            forward = self.complement;
+        }
 
         var index: usize = 0;
         if (self.sequence.len > 60) {
@@ -236,8 +243,8 @@ pub const DNA = struct {
             defer aminoacids.deinit(allocator);
 
             var index: usize = j % 3; // 0, 1, 2, 0, 1, 2
-            while (index < self.sequence.len - 2) : (index += 3) {
-                const codon = self.sequence[index .. index + 3];
+            while (index < sequence.len - 2) : (index += 3) {
+                const codon = sequence[index .. index + 3];
                 const aminoacid = geneticCode.get(codon) orelse 'X';
                 try aminoacids.append(allocator, aminoacid);
             }
